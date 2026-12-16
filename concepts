@@ -1,0 +1,66 @@
+What is an agent?
+Let's start with a definition from AWS: 
+
+An artificial intelligence (AI) agent is a software program that can interact with its environment, collect data, and use that data to perform self-directed tasks that meet predetermined goals.
+
+Simon Willison also offers this concise definition: 
+
+An LLM agent runs tools in a loop to achieve a goal.
+
+What is the meaning of "tool"  in this case? A tool allows a large language model to tell the calling application to invoke a function with parameters supplied by the model.
+
+Bringing the two definitions together, tools are the primary mechanism for an agent to interact with its environment and collect data. The agent loop is where the self-directed tasks are chosen that align with the goals.
+
+The agent loop
+The agent loop is the iterative process through which an agent achieves a goal. This process is illustrated in the diagram below:
+
+The agent loop process is as follows:
+
+A prompt and context are sent to an LLM. The context includes tools, a system prompt, and past messages.
+Based on the input, the LLM determines if it should:
+Request tool use to achieve the goal
+Request more information (ends the agent loop for now)
+Return a final result (ends the agent loop for now)
+The application executes the requested tools, and sends the tool results to the LLM along with the context.
+GOTO 2
+This process can iterate multiple times as the agent progresses towards its goal. It may need to exit the loop to get user input or clarification, or exit due to an error.
+
+See the Strands Agents documentation for more on the agent loop 
+
+Introduction to sub-agents
+Sub-agents (AKA agents-as-tools ) allow one agent to delegate work to other agents.
+
+Delegating work to another agent has several advantages:
+
+The sub-agent can be passed a smaller subset of relevant information from the orchestrator agent, to help keep its context window smaller. (We previously discussed the context window in the Context engineering basics  section)
+The sub-agent can have its own distinct set of tools, reducing the need for the orchestrator agent to fill its context window with many tool definitions.
+The sub-agent can specialize in specific areas through Agent standard operating procedures (SOPs)  or skills .
+The sub-agent can do its work over multiple iterations and return a finished result, saving the orchestrator agent from having to fill its context window with intermediate steps.
+The sub-agent could use another LLM better suited to a specific task. This could be due to better price/performance characteristics, or support for specific features like multimodal understanding or advanced reasoning.
+
+Event handling in Strands Agents
+Strands Agents offers two different ways to handle events during the agent lifecycle, callback handlers and hooks.
+
+ 
+
+Callback handlers
+Callback handlers can act as a catch-all for events during the agent lifecycle. You can learn more about callback handlers in the Strands Agents user guide .
+
+ 
+
+Hooks
+Hooks support subscribing to specific events during the agent lifecycle. You can learn more about hooks in the Strands Agents user guide .
+
+In this series, we will be focusing on the ability to extend Strands tool use capabilities using its tool-related event hooks. We will use BeforeToolCallEvent and AfterToolCallEvent in several scenarios.
+
+BeforeToolCallEvent is triggered before a tool is called. You can use this event to cancel a tool, limit the number of tool calls made by an agent, transform tool call parameters, and record tool call parameters. Learn more about BeforeToolCallEvent specifics in the API reference documentation .
+
+AfterToolCallEvent is triggered after a tool returns its result. You can use this event to transform the result and record tool call results. Learn more about AfterToolCallEvent specifics in the API reference documentation .
+
+Tool call recorder
+One common scenario is the need to collect the tool call parameters and/or results from an agent invocation. This can help us update a user interface after an invocation, capture a structured record of work performed, or support structured output-like scenarios but with more than one possible output format.
+
+This hook provider can optionally capture each tool request in a "tool_requests" list, and each tool result in a "tool_results" list. These are then accessible from the invocation result's state property.
+
+  
+  
