@@ -63,4 +63,625 @@ One common scenario is the need to collect the tool call parameters and/or resul
 This hook provider can optionally capture each tool request in a "tool_requests" list, and each tool result in a "tool_results" list. These are then accessible from the invocation result's state property.
 
   
-  
+The context window
+Before we can talk about context engineering, we need to talk about an LLM's context window.
+
+The context window is the amount of input content an LLM can receive as part of a request. Model providers have been rapidly increasing their models' context windows, starting from hundreds of tokens a few years ago, to hundreds of thousands of tokens today. So great! Problem solved, right? Sorry, no.
+
+Filling the larger context window has several important downsides:
+
+More input tokens = higher cost per request
+Greater latency per request
+The LLM can get confused when processing lots of content, leading to it returning low-quality responses or forgetting its objective entirely
+Context engineering
+Context engineering is the effective management of the LLM's context window, in order for it to complete its objective in a cost-efficient and performant way.
+
+Some key aspects of context engineering include:
+
+Prompt engineering: Efficiently and effectively communicating requirements and information to an agent.
+Tool curation: Limiting the number of tools available to an agent.
+Division of labor across agents : Delegating tasks to other agents, in order to minimize tools, message history, and total context size needed for each agent.
+Conversation history management : Limiting conversation history to more recent messages, along with summaries of past messages.
+Memory storage & retrieval: Selectively storing user preferences, important facts, and intermediate results, to be retrieved as needed later.
+Information retrieval: The ability to retrieve relevant information from knowledge bases, the Internet, or other sources (AKA Retrieval-Augmented Generation).
+Context engineering examples
+Using one agent to summarize a large document and return the summary to another agent
+Summarizing or deleting older messages whenever the message history gets too large
+Passing requests to a specialized agent with a distinct set of tools and instructions
+Selectively storing key facts for later retrieval
+Selectively retrieving information from knowledge bases (retrieval-augmented generation)
+We will gradually introduce these concepts throughout this series.
+
+Introduction to message compaction
+In the Context engineering basics  section, we discussed the LLM's context window and the need to manage it through the practice of context engineering. In this section, we'll discuss a fundamental technique of context engineering, message compaction.
+
+During an agentic workflow or interactive chat session with an LLM, past messages need to be sent to the LLM along with the latest message from the user or application. This allows for continuity in a multi-turn conversation. Over time, these messages can consume a lot of tokens, filling up the context window, adding costs, slowing down responses, and reducing the quality of the LLM's output. At some point, you will need to reduce the size of these messages to optimize the performance of your application.
+
+Message compaction is the practice of replacing older messages in a conversation with their summary. This allows us to preserve important information about the conversation while keeping its size manageable.
+
+ 
+
+Conversation management with Strands Agents
+To manage message history, Strands Agents offers Conversation management  through the ConversationManager base class and two implementations: SlidingWindowConversationManager and SummarizingConversationManager:
+
+SlidingWindowConversationManager works by removing old messages above a target message count. This means that old messages and any useful information they may have contained are lost.
+SummarizingConversationManager works by summarizing old messages when a ContextWindowOverflowException is thrown. Older messages are summarized into a summary message, with some of the more recent messages preserved. This is an example of message compaction.
+The ConversationManager base class works through two primary functions:
+
+apply_management: this method is called after each agent loop.
+reduce_context: this method is called when a ContextWindowOverflowException is thrown by the LLM.
+The SlidingWindowConversationManager class uses both of these functions to proactively manage the number of messages with each agent loop. The SummarizingConversationManager class is purely reactive and only summarizes when the LLM's context window is maxed out.
+
+Only summarizing past messages when the context window overflows means that we can still see negative effects like increased token costs, slower response times, and reduced response quality. Given those issues, a more proactive summarizing conversation manager may be preferable. The good news is that we can inherit from ConversationManager or SummarizingConversationManager to create a custom conversation manager.
+
+Below, we'll implement a ProactiveSummarizingConversationManager so that we can apply more control over when message compaction occurs.
+
+
+Overview of Model Context Protocol (MCP)
+The Model Context Protocol (MCP) is an open standard for connecting AI agents to external tools and data sources. It follows a client-server architecture: an MCP client (typically an agent) connects to an MCP server, which exposes capabilities the client can discover and invoke.
+
+Strands Agents supports defining tools as Python functions , which works well when the tool logic lives in the same codebase as the agent. MCP is useful when you want to share tools across multiple agents or frameworks, expose tools written in other languages, or consume third-party tools.
+
+Note: This article is based on the 2025-11-25 version of the MCP specification. 
+
+ 
+
+MCP primitives
+MCP servers can expose three types of primitives: tools, resources, and prompts:
+
+Tools  are callable functions with typed inputs and outputs
+Resources  are read-only text or binary content like documents, images, data files, etc.
+Prompts  are reusable prompt templates
+We'll demonstrate MCP tools in the code examples below.
+
+ 
+
+MCP transports
+The protocol defines two standard transports, stdio and Streamable HTTP:
+
+stdio  has the client launch the server as a local subprocess and communicate over stdin/stdout (like a command line app)
+Streamable HTTP  has the server run independently, with the client using HTTP requests to communicate with the server
+
+Amazon Bedrock AgentCore  is a set of managed AWS services for deploying, connecting, and operating AI agents. It includes components for hosting agent code, securely connecting agents to tools, and giving agents persistent memory across conversations.
+
+AgentCore Runtime  hosts and runs your agent code as a managed service. It handles request routing, health checks, and session management. The Bedrock AgentCore Starter Toolkit  supports local development and testing before deployment.
+
+AgentCore Gateway  exposes backend resources as tools that agents can discover and invoke through the Model Context Protocol (MCP). You register your backend services as targets for a gateway, define tool schemas, and agents connect to the gateway's MCP endpoint to access their tools. Gateway supports semantic search across registered tools, so agents can optionally load only the tools relevant to the current request.
+
+AgentCore Memory  provides persistent storage for conversation history and extracted knowledge. Short-term memory stores raw conversation turns within a session. Long-term memory automatically extracts durable information across sessions using configurable strategies.
+
+AgentCore includes additional components beyond what we cover in this series. See the Amazon Bedrock AgentCore documentation  for the full list of services and capabilities.
+
+Setting up AgentCore Runtime and running locally
+AgentCore Runtime lets you run agents locally during development before deploying to AWS. The runtime server can be started directly from Python or through the agentcore CLI, which provides a deployment-like experience on your machine.
+
+Deploying and testing an AgentCore Runtime application
+In the previous lab, we ran our math agent locally using both Python and the agentcore CLI. Now we'll deploy it to AWS and interact with it as a hosted service.
+
+In the workshop environment's terminal, change directory to runtime-setup:
+
+1
+cd /environment/workshop/agentic-labs/runtime-setup
+
+Configure your Runtime application
+If you didn't complete the previous lab, run the following command to configure AgentCore Runtime. This is safe to run again if you've already done it.
+
+Accept the defaults for each item in the configuration:
+
+1
+agentcore configure --entrypoint math_runtime.py --disable-memory
+
+The --disable-memory flag skips memory configuration. We'll add AgentCore Memory in a later lab.
+
+ 
+
+Deploy the Runtime
+Deploy the agent to AgentCore Runtime:
+
+1
+agentcore deploy
+
+This packages your agent code, uploads it, and provisions the runtime infrastructure. After about a minute, you'll see the details of your deployed application, including its ARN and endpoint information.
+
+ 
+
+Review the Runtime application in the AWS Console
+In the AWS Console, search for AgentCore. You'll find the math_runtime application listed in the Runtime section. From here you can view the application's configuration, endpoints, and status.
+
+ 
+
+Check Runtime status
+Use agentcore status to confirm the deployment and review your application's settings from the command line:
+
+1
+agentcore status
+
+ 
+
+Invoke the Runtime
+With the agent deployed, we can send it requests using agentcore invoke.
+
+Create a session ID
+First, create a session ID. We'll reuse this across multiple invocations to maintain a conversation.
+
+1
+2
+export DEMO_SESSION_ID=$(uuidgen)
+echo DEMO_SESSION_ID: $DEMO_SESSION_ID
+
+Send a request to the deployed agent:
+
+1
+agentcore invoke '{"prompt":"what is the sine of 1.1"}' --session-id $DEMO_SESSION_ID
+
+Conversation continuity
+Because the Strands agent object stays in memory on the runtime instance, we can carry on the conversation over multiple turns. The session lives until its idle timeout is reached (default: 900 seconds / 15 minutes).
+
+Send a few more requests using the same session ID:
+
+1
+agentcore invoke '{"prompt":"what is the cos of 1.1?"}' --session-id $DEMO_SESSION_ID
+
+1
+agentcore invoke '{"prompt":"what is tangent of 1.1?"}' --session-id $DEMO_SESSION_ID
+
+Now ask the agent what it remembers:
+
+1
+agentcore invoke '{"prompt":"what have we discussed so far?"}' --session-id $DEMO_SESSION_ID
+
+Because the session is still active, the agent remembers the full conversation:
+
+1
+2
+3
+4
+{
+  "result": "So far, we've discussed the trigonometric functions of the angle 1.1 radians:\n\n1. **Sine of 1.1**: approximately 0.8912\n2. **Cosine of 1.1**: approximately 0.4536\n3. **Tangent of 1.1**: approximately 1.9648\n\nFor the tangent, I calculated it by dividing the sine by the cosine (since tan(x) = sin(x) / cos(x)).\n",
+  "session_id": "56585205-cd47-469b-af78-672b30885bb1"
+}
+
+This works because the runtime keeps the agent process and its message history alive between invocations within the same session.
+
+ 
+
+What happens when a session ends
+After 15 minutes of inactivity, the runtime shuts down the agent process and the in-memory conversation history is lost. We can also end a session explicitly using the stop-session command:
+
+1
+agentcore stop-session --session-id $DEMO_SESSION_ID
+
+Now invoke the agent again with the same session ID:
+
+1
+agentcore invoke '{"prompt":"What have we discussed so far?"}' --session-id $DEMO_SESSION_ID
+
+The agent has no memory of the previous conversation:
+
+1
+2
+3
+4
+{
+  "result": "We haven't discussed anything yet - this is the start of our conversation! This is the first message you've sent me.\n\nI'm here to help you with various tasks. I have access to several mathematical functions:\n- **Sine** - calculates the sine of a value (in radians)\n- **Cosine** - calculates the cosine of a value (in radians)\n- **Divide** - divides one number by another\n\nFeel free to ask me questions, request calculations, or let me know what you'd like help with!\n",
+  "session_id": "56585205-cd47-469b-af78-672b30885bb1"
+}
+
+This is the key limitation of in-memory sessions: once the process stops, the conversation starts over from scratch. In a later lab, we'll add AgentCore Memory to persist conversation history. This will allow continuity of a session, even if the Runtime is stopped or crashes.
+
+ 
+
+Observability
+AgentCore Observability  provides observability capabilities for Amazon Bedrock AgentCore through Amazon Cloudwatch. During development, here are two ways you can use AgentCore Observability:
+
+From the command line
+The agentcore invoke response includes log-related commands in its output. Copy and run the command ending with --since 1h to review logs for your recent invocations.
+
+From the AWS Console
+Navigate to AWS Console → AgentCore → Runtime → math_runtime → Endpoints. Under the CloudWatch column, click Logs to view invocation logs.
+
+Invoking AgentCore Runtime programmatically
+Previous lab must be completed first
+Please complete the Runtime: Deploy lab before running this lab.
+
+ 
+
+Get the agent ARN
+First, we need to retrieve the previously created Runtime ARN, so we can invoke it programmatically.
+
+In the workshop environment's terminal, change directory to runtime-setup:
+
+1
+cd /environment/workshop/agentic-labs/runtime-setup
+
+This command retrieves the local agentcore runtime configuration, extracts the agent ARN, and saves it to the RUNTIME_AGENT_ARN environmental variable:
+
+1
+2
+export RUNTIME_AGENT_ARN=$(python get_agent_arn.py)
+echo $RUNTIME_AGENT_ARN
+
+ 
+
+Creating a basic CLI runtime client application
+In the workshop environment's terminal, change directory to runtime-client:
+
+1
+cd /environment/workshop/agentic-labs/runtime-client
+
+In the runtime-client directory, review the following files:
+
+math_client.py is a client library that invokes the deployed AgentCore Runtime using the boto3 bedrock-agentcore SDK
+cli.py is a command-line wrapper that takes a prompt and optional session ID, calls math_client, and prints the response
+Note the timeout and retry settings in math_client.py. Agent executions can run longer than the default boto3 timeouts, so the code sets connect_timeout=120, read_timeout=3600, and total_max_attempts=1. You'll want to configure these settings based on the expected duration of your agent execution and runtime startup time.
+
+Running the CLI client app
+First, we'll try using our CLI client app without setting a session ID. Each call to our AgentCore Runtime application will create its own session and separate running instance.
+
+Running without setting a session ID
+In the workshop development environment terminal, run the following command:
+
+1
+python cli.py --prompt "What is 11321 / 341?"
+
+This should return output similar to this:
+
+1
+2
+3
+4
+{
+    "result": "11321 / 341 = **33.199413489736074** (or approximately **33.20**)\n",
+    "session_id": "8b473ed3-d085-4b43-b352-7807e48a075e"
+}
+
+Running again, creating an additional session
+Running this will start a new session:
+
+1
+python cli.py --prompt "What did we just discuss?"
+
+The agent in the new session won't know what we just discussed, since it is running from another container:
+
+1
+2
+3
+4
+{
+    "result": "We haven't discussed anything yet - this is the start of our conversation! I'm ready to help you with various tasks, including:\n\n- Calculating trigonometric functions (sine and cosine)\n- Division operations\n- Any other questions or tasks you'd like assistance with\n\nWhat would you like to discuss or work on?\n",
+    "session_id": "f8b1166b-1f9a-4fe2-b8dc-bf1c48a01de7"
+}
+
+ 
+
+Passing the session ID
+If we set the session ID, we can pass it to the CLI script to continue the conversation while the Runtime application is running.
+
+In the workshop development environment terminal, run the following commands:
+
+1
+2
+3
+4
+5
+DEMO_RUNTIME_SESSION_ID=$(uuidgen)
+echo $DEMO_RUNTIME_SESSION_ID
+
+python cli.py --prompt "Why is the sky blue? Answer in one sentence." --session-id $DEMO_RUNTIME_SESSION_ID
+python cli.py --prompt "What did we just discuss?" --session-id $DEMO_RUNTIME_SESSION_ID
+
+In this case, we can see that the conversation continues since it is invoking the same Runtime instance:
+
+1
+2
+3
+4
+5
+6
+7
+8
+{
+    "result": "The sky is blue because molecules in the atmosphere scatter shorter blue wavelengths of sunlight more efficiently than longer red wavelengths in a process called Rayleigh scattering.\n",
+    "session_id": "990e5581-f73e-4be8-b04f-eb9078a50be6"
+}
+{
+    "result": "We just discussed why the sky is blue - specifically, that it's due to Rayleigh scattering, where atmospheric molecules scatter shorter blue wavelengths of sunlight more efficiently than longer red wavelengths.\n",
+    "session_id": "990e5581-f73e-4be8-b04f-eb9078a50be6"
+}
+
+The AgentCore Runtime session should live until its idle timeout is hit (default is 900 seconds / 15 minutes). We'll add memory in a later section to allow resumption of sessions after the idle timeout expires.
+
+ 
+
+Streamlit client
+The CLI application is nice for quick testing, but a web UI makes it easier to interact with the agent across multiple sessions. We'll use Streamlit  to create a simple chatbot web application with Python.
+
+ 
+
+Review the Streamlit app code
+In the runtime-client directory, review the following files:
+
+ui_demo_app.py is the Streamlit UI that manages chat rendering and user input
+ui_demo_logic.py handles session and message logic, calling the same math_client we used in the CLI app
+ 
+
+Running the Streamlit app
+In the workshop development environment terminal, run the following command:
+
+1
+streamlit run ui_demo_app.py
+
+Overview of Amazon Bedrock AgentCore Memory
+AgentCore Memory  provides persistent storage for conversation-based data. It has two layers: short-term memory  stores raw conversation messages within a session, and long-term memory  extracts durable information from those messages using configurable memory strategies .
+
+AgentCore Memory organizes data around two primary identifiers: an actor (the user or entity interacting with the agent) and a session (a single conversation). These map to the {actorId} and {sessionId} placeholders you'll see in namespace patterns throughout this article.
+
+When messages are saved to short-term memory, AgentCore runs an asynchronous background process that generates long-term memory records based on the strategies you configure. This process can take a minute or more. See the documentation on long-term memory creation  for details.
+
+ 
+
+Short-term memory
+Short-term memory  stores the raw messages from a conversation, organized by session. Each user message and agent response is saved as an event. This gives the agent a complete record of what happened in a session, so it can reload context if the user resumes a past conversation or if the service restarts.
+
+Short-term memory also feeds long-term memory. When events are saved, AgentCore Memory runs a background process that extracts durable records based on the strategies you configure.
+
+ 
+
+Long-term memory
+Long-term memory  stores structured information extracted from short-term memory (like conversation summaries, user preferences, and factual knowledge). Unlike short-term memory, which is tied to a single session, long-term memories persist across sessions and can be retrieved using semantic search. Each long-term memory is produced by a strategy that defines what to extract and how to organize it.
+
+ 
+
+Long-term memory strategy components
+Each strategy has a namespace and one or more processing steps.
+
+ 
+
+Namespaces
+Namespaces determine where memory records are stored and retrieved. Namespaces use path-like patterns with placeholders like {actorId} and {sessionId}. See Memory organization in AgentCore Memory  for more on namespaces.
+
+ 
+
+Steps
+Steps define how memories are processed. Not every strategy uses every step.
+
+Extraction pulls useful information from short-term memory messages
+Consolidation updates or creates long-term memory records
+Reflection generates insights across multiple episodes (episodic memory only)
+The AgentCore Memory strategies documentation  explains what happens at each step for a given strategy.
+
+ 
+
+Long-term memory built-in strategies
+Amazon Bedrock AgentCore supports four built-in long-term memory strategies. Below we'll briefly discuss each strategy.
+
+ 
+
+Summary strategy
+The summary strategy  captures summaries of an ongoing conversation. This is useful when rolling off older messages to reduce context window usage, or for helping users quickly understand what happened during a conversation.
+
+It only includes a consolidation step. A single session can have multiple summary chunks, each covering a portion of the conversation. Together they form the complete summary for the session.
+
+Example record content:
+
+1
+2
+3
+4
+5
+6
+7
+8
+9
+<topic name="User Identity and Preferences">
+User's name is Jason (timestamp: 1771019363362). User likes cats (timestamp: 1771019288279) and favorite color is green (timestamp: 1771019301043).
+</topic>
+<topic name="Response Formatting Requirements">
+User instructed that assistant must always respond using rhyming (timestamp: 1771019324413), described as "critical and must happen." User then added a second requirement to always begin responses with an emoji (timestamp: 1771019344478). Assistant acknowledged and began implementing both rules in subsequent responses.
+</topic>
+<topic name="Assistant Capabilities">
+Assistant mentioned having tools available for mathematical calculations including sine, cosine, and division functions, but clarified these are not applicable to cat-related topics.
+</topic>
+
+Its default namespace is: /strategy/{memoryStrategyId}/actor/{actorId}/session/{sessionId}/.
+
+In our examples below, we use the simplified namespace /summaries/{actorId}/{sessionId}/. This is an important design choice when designing your application. In our case, we chose to exclude memoryStrategyId for simplicity's sake. You may want to include memoryStrategyId in your design if you expect to version your strategies, or if you want to run multiple strategies of the same type in parallel.
+
+Review the Summary strategy overview  and System prompt for summary strategy  to better understand the internals of the summary strategy.
+
+ 
+
+Semantic memory (facts) strategy
+The semantic memory strategy  extracts factual information from conversations. This is useful for building a persistent knowledge base about the user, so the agent can reference previously stated details without asking again. It includes extraction and consolidation steps.
+
+Example record content:
+
+1
+The user's name is Jason
+
+Its default namespace is: /strategy/{memoryStrategyId}/actors/{actorId}/. In our examples below, we use the simplified namespace /facts/{actorId}/.
+
+Review the Semantic memory strategy overview  and System prompt for semantic memory strategy  to better understand the internals of the semantic strategy.
+
+ 
+
+User preference memory strategy
+The user preference strategy  extracts user preferences as structured JSON, including context, the preference itself, and categories. This is useful for personalizing responses across sessions, so the agent can adapt its behavior to match what the user has asked for. It includes extraction and consolidation steps.
+
+Example record content:
+
+1
+2
+3
+4
+5
+{
+    "context":"The user explicitly requested that all responses should incorporate cat themes and/or cat puns.",
+    "preference":"Wants responses to include cat themes and cat puns",
+    "categories":["communication style","animals","cats","humor"]
+}
+
+Its default namespace is: /strategy/{memoryStrategyId}/actors/{actorId}/. In our examples below, we use the simplified namespace /preferences/{actorId}/.
+
+Review the User preference strategy overview  and System prompt for user preference strategy  to better understand the internals of the user preference strategy.
+
+ 
+
+Episodic memory strategy
+The episodic memory strategy  captures meaningful slices of interactions as structured episodes. It includes extraction, consolidation, and reflection steps. AgentCore automatically detects episode completion within conversations, then consolidates extractions into a single episode record. The reflection step analyzes patterns across multiple episodes to surface higher-level insights.
+
+Episodes are returned as XML with situation, intent, assessment, justification, and episode-level reflection fields. Reflections consolidate across episodes to identify successful strategies, common failure modes, and lessons learned.
+
+Episodes have the default namespace: /strategy/{memoryStrategyId}/actor/{actorId}/. Reflections must match or be less nested than the episode namespace. For example, you could keep reflections at the actor level using /strategy/{memoryStrategyId}/actor/{actorId}/, or roll up reflections across all users by using the namespace /strategy/{memoryStrategyId}/. Our examples below do not use the episodic strategy - it is a more advanced technique beyond the scope of this article.
+
+Review the Episodic memory strategy overview  and System prompt for episodic memory strategy  to better understand the internals of the episodic strategy.
+
+AgentCore Gateway
+AgentCore Gateway exposes backend services as MCP-compatible tools that agents can discover and invoke through a single endpoint. You register backend services as gateway targets with tool schemas. Agents connect to the gateway and use those tools through MCP.
+
+In the MCP lab, agents connected to a local MCP server over stdio. That works for development, but production agents need tools hosted as managed services with authentication, scaling, and centralized access. This is where AgentCore Gateway comes in.
+
+Three concepts to understand before setting up a gateway:
+
+Targets are the backend services behind a gateway. Each target maps to a set of tools. AgentCore Gateway supports several target types  including Lambda functions, OpenAPI specs, Smithy models, and existing MCP servers. It handles protocol translation between the agent's MCP requests and the target's native interface. An agent calls a tool through MCP, and AgentCore Gateway routes that call to the appropriate Lambda function or API endpoint.
+
+Authentication works in two directions. Inbound authentication  verifies the agent's identity using IAM or OAuth. Outbound authentication  handles credentials for each target, so agents don't need to manage API keys or tokens for the services behind the gateway.
+
+Semantic search is an optional feature that helps agents find relevant tools without loading all of them into context. When enabled, AgentCore Gateway adds a search tool  that agents can query with natural language. This matters when a gateway has dozens or hundreds of tools across multiple targets, since loading all tool definitions into the model's context window  wastes tokens and can degrade tool selection accuracy.
+
+ 
+
+AgentCore Gateway with Lambda
+In this lab, we'll take some local MCP tools and ultimately deploy them to an AgentCore Gateway backed by a Lambda function.
+
+ 
+
+MCP Prototype
+This is the same math MCP server from the previous lab, expanded from four tools to nineteen. The larger tool set gives us something more realistic to work with when we test semantic search on the gateway.
+
+In the workshop environment's terminal, change directory to mcp-prototype:
+
+1
+cd /environment/workshop/agentic-labs/gateway-lambda/mcp-prototype
+
+Review the code in mcp_client.py, then run it:
+
+1
+python mcp_client.py
+
+This should generate a response similar to the following:
+
+1
+2
+3
+4
+5
+6
+7
+8
+9
+I need to calculate the secant squared of 1.4. The secant is the reciprocal of cosine, so sec²(x) = 1/cos²(x).
+
+Let me first calculate the cosine of 1.4 (assuming this is in radians):
+Tool #1: cosine
+Now I'll square this cosine value:
+Tool #2: raise_to_power
+Finally, I'll calculate the reciprocal (1 divided by cos²(1.4)) to get sec²(1.4):
+Tool #3: divide
+The secant squared of 1.4 (radians) is approximately **34.62**.
+
+ 
+
+Preparing local tools for AgentCore Gateway
+To move from a local MCP server to an AgentCore Gateway, we need to generate tool specs, set up a Lambda function, and create the gateway.
+
+ 
+
+Generating tool specs
+Review the code for generate_mcp_tool_schema.py. This script extracts tool definitions from the FastMCP-decorated functions and writes them as JSON. It filters out non-standard keys like x-fastmcp-wrap-result that FastMCP adds to its output schemas.
+
+In the workshop development environment terminal, run the following command:
+
+1
+python generate_mcp_tool_schema.py
+
+This saves a tool_specs.json file to the mcp-prototype directory. We'll use this later to configure the AgentCore Gateway Lambda target.
+
+ 
+
+Configuring the Lambda function
+Now we create a Lambda function based on the local MCP prototype. The code is in the lambda-setup directory.
+
+1
+cd /environment/workshop/agentic-labs/gateway-lambda/lambda-setup
+
+math_tool_functions.py has the same tool functions as the MCP prototype, but without @mcp.tool decorators. AgentCore Gateway sits in front of the Lambda and handles MCP on its behalf, so the Lambda is just plain Python.
+lambda_function.py is the Lambda handler. AgentCore Gateway passes the tool name in the Lambda client context using the format targetName___toolName. The handler splits on ___, looks up the matching function in math_tool_functions, and calls it with the event payload as keyword arguments.
+create_lambda_function.py creates the Lambda function in your AWS account. It creates a function named DemoToolLambda using the DemoToolLambdaRole IAM role that was created during workshop setup.
+In the workshop development environment terminal, run the following command:
+
+1
+python create_lambda_function.py
+
+ 
+
+Creating the gateway
+Now we'll create an AgentCore Gateway with a target pointing to the Lambda function.
+
+In the workshop environment's terminal, change directory to gateway-setup:
+
+1
+cd /environment/workshop/agentic-labs/gateway-lambda/gateway-setup
+
+Review the code in create_gateway.py. The script does two things:
+
+Creates a gateway named DemoGateway using the create_gateway API with AWS_IAM as the authorizer type and SEMANTIC search enabled. The gateway uses the DemoGatewayRole IAM role created during workshop setup. It polls until the gateway status is READY.
+Creates a Lambda target named DemoLambdaTarget on the gateway. The target points to the DemoToolLambda function and includes the tool schemas from tool_specs.json (generated in the previous step). AgentCore Gateway uses these schemas to expose the Lambda function's operations as MCP tools. The target uses GATEWAY_IAM_ROLE as its credential provider, meaning the gateway's own execution role is what invokes the Lambda.
+Run the following command to create the AgentCore Gateway with a Lambda target:
+
+1
+python create_gateway.py
+
+This will output the gateway ID and an export command to copy and run.
+
+Example output:
+
+1
+2
+3
+4
+5
+6
+Creating gateway
+Gateway Ready!
+Gateway ID: demogateway-aaaaa
+Gateway URL: https://demogateway-aaaaa.gateway.bedrock-agentcore.us-west-2.amazonaws.com/mcp
+Please copy and run this command to configure your Gateway clients:
+export DEMO_GATEWAY_URL=...
+
+Copy the export command from your terminal output and run it, so the gateway URL is available for the next lab.
+
+Connecting to a Gateway
+In the MCP lab, the agent launched the MCP server as a local subprocess and communicated over stdio. AgentCore Gateway runs as a remote HTTP endpoint, so the client needs a different transport.
+
+AgentCore Gateway endpoints are secured with authentication. The MCP specification's authorization framework  is built around OAuth 2.1 for HTTP-based transports, but the spec also allows clients and servers to negotiate custom authentication strategies . AgentCore Gateway supports both OAuth and AWS IAM authorization . In this lab we'll use IAM to keep things relatively simple. The mcp-proxy-for-aws  package provides a Streamable HTTP transport that handles this, signing each request using your configured AWS credentials.
+
+From the agent's perspective, the tools work the same way. The only difference is the transport layer and the tool naming convention. AgentCore Gateway prepends the target name to each tool name (e.g., DemoLambdaTarget___cosine) so agents can distinguish tools from different targets on the same gateway.
+
+ 
+
+Connecting an agent to AgentCore Gateway
+Previous lab must be completed first
+Please complete the Gateway: Setup lab before running this lab.
+
+You'll need the DEMO_GATEWAY_URL environment variable set from that lab.
+
+Semantic tool search with AgentCore Gateway
+When a gateway has many targets with many tools, loading them all into an agent's context has costs. Each tool definition consumes tokens in the model's context window, and models can struggle to select the right tool when presented with too many options. For a gateway with a handful of math tools this isn't a problem, but production gateways can have dozens or hundreds of tools across multiple targets.
+
+AgentCore Gateway's semantic search addresses this. When you enable semantic search during gateway creation (as we did in the setup lab with "searchType": "SEMANTIC"), AgentCore Gateway adds a built-in tool called x_amz_bedrock_agentcore_search. An agent can call this tool with a natural language query, and the gateway returns the tools most relevant to that query. The agent then registers only those tools and uses them to handle the request.
+
+Deploying a gateway agent to AgentCore Runtime
+In this lab, we'll connect AgentCore Runtime and AgentCore Gateway. We'll deploy an agent that connects via MCP to the gateway to access Lambda-backed tools.
+
+
