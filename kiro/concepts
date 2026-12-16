@@ -1,0 +1,104 @@
+What is MCP?
+The Model Context Protocol  follows a client-server architecture: an MCP client (in this case, Kiro CLI) connects to an MCP server, which exposes tools the client can discover and invoke. This lets you extend Kiro's capabilities without writing custom integrations.
+
+MCP servers can run locally as subprocesses or remotely over HTTP. In this lab, we'll use the AWS Knowledge MCP Server  — a fully managed remote server that provides up-to-date AWS documentation, code samples, agent SOPs, regional availability information, and more.
+
+ 
+
+Set up the MCP configuration
+MCP servers can be configured using the kiro-cli mcp add command or by manually creating mcp.json files. There are two levels:
+
+User level (global): ~/.kiro/settings/mcp.json
+Workspace level (project-specific): .kiro/settings/mcp.json
+Workspace-level settings take precedence over user-level settings.
+
+ 
+
+Option A: Manually create the configuration file
+ 
+
+In your workspace, create the settings directory if it doesn't already exist:
+mkdir -p .kiro/settings
+
+ 
+
+Create or open the file .kiro/settings/mcp.json and add the following configuration:
+{
+  "mcpServers": {
+    "aws-knowledge": {
+      "url": "https://knowledge-mcp.global.api.aws",
+      "disabled": false
+    }
+  }
+}
+
+ 
+
+Save the file.
+ 
+
+Option B: Use kiro-cli mcp add
+ 
+
+Alternatively, you can add the server using the CLI:
+
+kiro-cli mcp add --name aws-knowledge --scope workspace --url 'https://knowledge-mcp.global.api.aws'
+
+ 
+
+Note
+The AWS Knowledge MCP Server is a remote server — it requires internet access but no local installation, no AWS account, and no authentication.
+
+ 
+
+Verify the MCP server connection
+Run the following command to see your configured MCP servers:
+kiro-cli mcp list
+
+ 
+
+You should see aws-knowledge listed as a configured server.
+
+ 
+
+You can also manage your MCP servers using other kiro-cli mcp subcommands:
+# Check server status
+kiro-cli mcp status --name aws-knowledge
+
+ 
+
+Additionally, inside a chat session you can use the /mcp command to check the status of connected servers.
+
+ 
+
+Use the MCP tools from Kiro CLI chat
+Now that the server is configured, Kiro CLI has access to the tools it exposes. The AWS Knowledge MCP Server provides tools like search_documentation, read_documentation, recommend, list_regions, and get_regional_availability. Let's try them out.
+
+ 
+
+Start a Kiro CLI chat session:
+kiro-cli chat
+
+ 
+
+Then try the following prompt:
+
+Using the AWS documentation tools, look up how to create an S3 bucket with the AWS CLI.
+
+ 
+
+Kiro will discover and invoke the tools exposed by the AWS Knowledge MCP server to search the documentation and return relevant information.
+
+ 
+
+Try another prompt to explore the tools further:
+Search the AWS docs for best practices when configuring Amazon Bedrock guardrails.
+
+ 
+
+Notice how Kiro calls the MCP tools automatically — you don't need to know the tool names or parameters. Kiro discovers them from the server.
+
+ 
+
+Try a prompt that uses the regional availability tool:
+Which AWS regions support Amazon Bedrock?
