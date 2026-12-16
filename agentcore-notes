@@ -1,0 +1,21 @@
+python3 -m pip install -r requirements.txt
+
+python3 -m pip install strands-agents
+
+python3 -m pip install fastmcp
+
+python3 -m pip install bedrock-agentcore-starter-toolkit
+
+streamlit run ui_demo_app.py
+
+agentcore memory list
+
+pip --version
+python --version
+
+python3.13 -m pip install fastmcp
+
+python3.13 /environment/workshop/agentic-labs/mcp-local/math_fastmcp_server.py
+
+agentcore memory delete DemoAgentMemory-d6z7dA4gf9
+
