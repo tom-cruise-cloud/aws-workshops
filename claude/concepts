@@ -1,0 +1,566 @@
+In this lab, you will configure and use a Model Context Protocol (MCP) server with Claude Code. MCP is an open standard for connecting AI agents to external tools and data sources. By the end of this lab, you'll have a working MCP server connected to Claude Code and will have used its tools from the chat panel.
+
+ 
+
+What is MCP?
+The Model Context Protocol  follows a client-server architecture: an MCP client (in this case, Claude Code) connects to an MCP server, which exposes tools the client can discover and invoke. This lets you extend Claude's capabilities without writing custom integrations.
+
+MCP servers can run locally as subprocesses or remotely over HTTP. In this lab, we'll use the AWS Knowledge MCP Server  — a fully managed remote server that provides up-to-date AWS documentation, code samples, regional availability information, and more.
+
+ 
+
+Set up the MCP configuration
+ 
+
+MCP servers are configured in settings files. For project-level configuration, the file lives at .claude/settings.json inside your workspace.
+
+ 
+
+Create the project directory and settings folder:
+mkdir -p /claude-labs/.claude
+
+ 
+
+Create the file /claude-labs/.mcp.json and add the following configuration:
+Yes, the leading "." in ".mcp.json" is intentional!
+{
+  "mcpServers": {
+    "aws-knowledge-mcp-server": {
+      "type": "http",
+      "url": "https://knowledge-mcp.global.api.aws"
+    }
+  }
+}
+
+ 
+
+Create the file /claude-labs/.claude/settings.json and add the following configuration:
+{
+  "env": {
+    "CLAUDE_CODE_USE_BEDROCK": "1",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "global.anthropic.claude-sonnet-4-6",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "global.anthropic.claude-haiku-4-5-20251001-v1:0",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "global.anthropic.claude-sonnet-4-6",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "global.anthropic.claude-sonnet-4-6",
+    "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+    "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "16000",
+    "MAX_THINKING_TOKENS": "10240",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    "CLAUDE_MODEL": "global.anthropic.claude-sonnet-4-6"
+  },
+  "enabledMcpjsonServers": [
+    "aws-knowledge-mcp-server"
+  ]
+}
+
+ 
+
+Note
+The AWS Knowledge MCP Server is a remote server — it requires internet access but no local installation, no AWS account, and no authentication. It is subject to rate limits and the AWS Site Terms .
+
+ 
+
+Existing Claude Code session?
+If you already have a Claude Code chat session open, you may need to start a new chat after adding the MCP server.
+
+ 
+
+Verify the MCP server connection
+Open the Claude Code panel in the web IDE.
+Screenshot showing location of Claude Code icon
+
+ 
+
+Type /mcp in the chat panel to check the status of connected servers. You should see aws-knowledge listed and connected.
+ 
+
+Use the MCP tools from Claude Code
+ 
+
+Now that the server is configured, Claude Code has access to the tools it exposes. The AWS Knowledge MCP Server provides tools like search_documentation, read_documentation, recommend, and get_regional_availability. Let's try them out.
+
+ 
+
+In the Claude Code panel, enter the following prompt:
+Using the AWS documentation tools, look up how to create an S3 bucket with the AWS CLI.
+
+ 
+
+Claude will discover and invoke the tools exposed by the AWS Knowledge MCP server to search the documentation and return relevant information. When prompted to approve tool use, click Allow.
+
+ 
+
+Try another prompt to explore the tools further:
+Search the AWS docs for best practices when configuring Amazon Bedrock guardrails.
+
+ 
+
+Notice how Claude calls the MCP tools automatically — you don't need to know the tool names or parameters. Claude discovers them from the server.
+
+ 
+
+Try a prompt that uses the regional availability tool:
+Which AWS regions support Amazon Bedrock?
+
+Lab introduction
+In this lab, you will create CLAUDE.md files that influence how Claude Code works with your code. CLAUDE.md files are Markdown files that provide Claude with additional context — things like coding standards, project conventions, and architectural decisions. By the end of this lab, you'll understand how to use CLAUDE.md at different scopes to steer Claude Code's behavior.
+
+ 
+
+What is CLAUDE.md?
+CLAUDE.md files let you encode team norms and project knowledge so Claude Code follows them automatically, without you having to repeat instructions in every prompt.
+
+Claude Code reads CLAUDE.md files from multiple locations, each with a different scope:
+
+Scope	Location	Behavior
+Project	CLAUDE.md in the workspace root	Included in every interaction within this project
+Subdirectory	CLAUDE.md in any subdirectory	Included when working on files in that directory tree
+Global	~/.claude/CLAUDE.md	Included in every interaction across all projects
+Project-level CLAUDE.md is ideal for team conventions shared via version control. The global file is great for personal preferences that follow you everywhere.
+
+CLAUDE.md files can also import other files using the @ syntax (e.g., @docs/architecture.md), which expands the referenced file's content inline.
+
+ 
+
+Create a project-level CLAUDE.md
+ 
+
+Let's start with a CLAUDE.md file at the project root. This applies to every interaction in the workspace.
+
+ 
+
+Create a new file at /claude-labs/CLAUDE.md and add the following content:
+# Coding standards
+
+- Use 4-space indentation for all Python files
+- All functions must have docstrings
+- Use type hints for all function parameters and return values
+- Prefer f-strings over `.format()` or `%` formatting
+- Keep functions under 30 lines where possible
+
+ 
+
+Now test it. Open the Claude Code panel in the web IDE. In the chat, enter:
+Write a Python function that takes a list of numbers and returns the average. Save it to /claude-labs/math_utils.py
+
+ 
+
+Review the output. The function should follow the conventions from your CLAUDE.md: 4-space indentation, a docstring, type hints, and f-strings if any string formatting is needed.
+ 
+
+Try asking without type hints to see if Claude pushes back:
+Write a quick Python function to reverse a string and add it to /claude-labs/math_utils.py. Skip the type hints.
+
+ 
+
+Claude may still include type hints or mention the project convention. The CLAUDE.md file influences its defaults, though it won't rigidly refuse a direct instruction.
+
+ 
+
+Create a subdirectory CLAUDE.md
+ 
+
+Subdirectory CLAUDE.md files let you layer additional context for specific parts of your project. They are included alongside the root CLAUDE.md when Claude works on files in that directory tree.
+
+ 
+
+Create a tests directory and a CLAUDE.md inside it:
+mkdir -p /claude-labs/tests
+
+ 
+
+Create the file /claude-labs/tests/CLAUDE.md with the following content:
+# Test conventions
+
+- Use `pytest` as the test framework
+- Name test files with the `test_` prefix
+- Use fixtures for shared setup
+- Each test function should test exactly one behavior
+- Use descriptive test names: `test_<what>_<condition>_<expected>`
+
+ 
+
+In the Claude Code panel, enter:
+Write tests for the average function in /claude-labs/math_utils.py. Save them to /claude-labs/tests/test_math_utils.py
+
+ 
+
+Review the generated tests. They should follow both the root CLAUDE.md (type hints, docstrings) and the tests/ CLAUDE.md (pytest, descriptive names, one behavior per test).
+ 
+
+Use imports to reference other docs
+ 
+
+CLAUDE.md supports the @ syntax to import content from other files. This is useful for keeping your CLAUDE.md concise while still giving Claude access to detailed architectural decisions or API documentation.
+
+ 
+
+Create a file at /claude-labs/docs/architecture.md:
+mkdir -p /claude-labs/docs
+
+# Architecture
+
+This is a Python workshop project using Streamlit for the frontend and Amazon Bedrock for LLM integration.
+
+## Key decisions
+- Use `boto3` for all AWS service interactions
+- Use `streamlit` for UI components — do not introduce other web frameworks
+- Keep LLM prompt templates in separate files under `prompts/`
+- All environment-specific config should come from environment variables, not hardcoded values
+
+Save this as /claude-labs/docs/architecture.md.
+
+ 
+
+Now update your root /claude-labs/CLAUDE.md to import it. Replace the contents with:
+# Coding standards
+
+- Use 4-space indentation for all Python files
+- All functions must have docstrings
+- Use type hints for all function parameters and return values
+- Prefer f-strings over `.format()` or `%` formatting
+- Keep functions under 30 lines where possible
+
+@docs/architecture.md
+
+ 
+
+In the Claude Code panel, ask:
+How should I structure a new feature that calls Amazon Bedrock to summarize text?
+
+ 
+
+Claude will follow the guidelines from your imported architecture doc — using boto3 for AWS calls, keeping prompt templates separate, and reading config from environment variables — all without you having to repeat those details in the prompt.
+
+Lab C-3: Skills
+Workspace setup
+Before starting these labs, open the /claude-labs folder in your web IDE using ☰ → File → Open Folder.
+
+Alternatively, you can run code /claude-labs --reuse-window from the web IDE's terminal.
+
+Prerequisite
+You must complete steps 1–3 in Lab C-1: MCP before starting this lab. Those steps create the workspace configuration that Claude Code needs to connect to Amazon Bedrock.
+
+Lab introduction
+In this lab, you will create a custom skill for Claude Code. Skills are specialized capabilities that extend Claude with domain-specific instructions — they are defined in SKILL.md files and activate automatically when your request matches the skill's description, or on demand as slash commands. By the end of this lab, you'll have built a code review skill and tested it in action.
+
+ 
+
+How skills work
+Each skill lives in its own directory under .claude/skills/<skill-name>/ with a SKILL.md file as the entrypoint. The file contains:
+
+YAML frontmatter — metadata including a description that Claude uses to decide when to activate the skill
+Markdown content — the detailed instructions Claude follows when the skill is active
+Skills activate in two ways:
+
+Automatic activation — Claude matches your natural language request against skill descriptions and activates the best match.
+Slash command — You can invoke any skill directly by typing /<skill-name> (e.g., /python-code-review).
+Skills can be stored at different scopes:
+
+Scope	Location	Applies to
+Project	.claude/skills/<skill-name>/SKILL.md	This project only
+Personal	~/.claude/skills/<skill-name>/SKILL.md	All your projects
+ 
+
+Create a code review skill
+ 
+
+Let's build a skill that reviews Python code for common issues.
+
+ 
+
+Create the skill directory:
+mkdir -p /claude-labs/.claude/skills/python-code-review
+
+ 
+
+Create the file /claude-labs/.claude/skills/python-code-review/SKILL.md and add the following content:
+---
+name: python-code-review
+description: >
+  Review Python code for correctness, clarity, security issues, and adherence
+  to best practices. Use this skill when the user asks to review, check, audit,
+  or critique Python code.
+---
+
+# Python Code Review Guidelines
+
+When reviewing Python code, check for the following:
+
+## Correctness
+- Logic errors and off-by-one mistakes
+- Unhandled edge cases (empty inputs, None values, division by zero)
+- Incorrect return types
+
+## Security
+- SQL injection vulnerabilities (use parameterized queries)
+- Unsanitized user input
+- Hardcoded secrets or credentials
+- Use of `eval()` or `exec()`
+
+## Style and clarity
+- Missing or inadequate docstrings
+- Missing type hints
+- Functions longer than 30 lines
+- Unclear variable names
+- Dead code or unused imports
+
+## Performance
+- Unnecessary loops that could use list comprehensions
+- Repeated expensive operations that could be cached
+- Loading entire files into memory when streaming would work
+
+## Output format
+- List issues as bullet points grouped by category
+- For each issue, include the line or code snippet and a suggested fix
+- End with a summary: number of issues found and overall assessment
+
+ 
+
+ 
+
+Test the skill with sample code
+ 
+
+Now let's create some intentionally imperfect code and ask Claude to review it.
+
+ 
+
+Create a file at /claude-labs/sample_review.py with the following code:
+import os
+import sys
+import json
+
+password = "super_secret_123"
+
+def process_data(data):
+    result = []
+    for i in range(len(data)):
+        if data[i] > 0:
+            result.append(data[i] * 2)
+    return result
+
+def get_user(name):
+    query = "SELECT * FROM users WHERE name = '" + name + "'"
+    return query
+
+def calculate_average(numbers):
+    total = 0
+    for n in numbers:
+        total += n
+    return total / len(numbers)
+
+def load_config(path):
+    f = open(path, 'r')
+    config = json.load(f)
+    return config
+
+ 
+
+Open a new Claude Code chat session in the web IDE.
+ 
+
+Ask Claude to review the file using natural language. This triggers automatic activation via description matching:
+Review my Python code in /claude-labs/sample_review.py
+
+ 
+
+Review Claude's response. It should identify issues like:
+
+The hardcoded password
+SQL injection vulnerability in get_user
+Missing docstrings and type hints
+Unused imports (os, sys)
+Division by zero risk in calculate_average
+File handle not being closed in load_config
+Loop in process_data that could be a list comprehension
+ 
+
+Try asking Claude to fix the issues it found:
+Fix the issues you found in /claude-labs/sample_review.py
+
+ 
+
+Claude will apply the skill's guidelines to produce corrected code with proper error handling, type hints, docstrings, and secure patterns.
+
+ 
+
+Invoke the skill as a slash command
+ 
+
+You can also invoke skills directly using slash commands, which guarantees the skill is applied regardless of description matching.
+
+ 
+
+In the Claude Code panel, type / and look for python-code-review in the autocomplete menu. Select it and add your prompt:
+Check /claude-labs/sample_review.py for any issues
+
+ 
+
+Using the slash command explicitly activates the skill — this is useful when you want to guarantee a specific skill is applied.
+
+Lab C-4: Build an app
+Workspace setup
+Before starting these labs, open the /claude-labs folder in your web IDE using ☰ → File → Open Folder.
+
+Alternatively, you can run code /claude-labs --reuse-window from the web IDE's terminal.
+
+Prerequisite
+You must complete steps 1–3 in Lab C-1: MCP before starting this lab. Those steps create the workspace configuration that Claude Code needs to connect to Amazon Bedrock.
+
+Lab introduction
+In this lab, you will use Claude Code to build a chatbot powered by Amazon Bedrock — from a single natural-language prompt. Instead of writing detailed specifications, you'll provide a brief description of what you want and let Claude Code figure out the implementation. By the end of this lab, you'll have a functional Streamlit chatbot built entirely through Claude Code.
+
+ 
+
+What we're building
+A Streamlit chatbot that:
+
+Accepts user input in a chat interface
+Sends messages to Amazon Bedrock using the Converse API
+Maintains conversation history across turns
+Displays responses in a familiar chat bubble layout
+ 
+
+Set up the environment
+ 
+
+Create a new directory for the chatbot project:
+mkdir -p /claude-labs/chatbot
+
+ 
+
+Create a Python 3.13 virtual environment and install the required dependencies:
+python3.13 -m venv /claude-labs/chatbot/.venv
+
+source /claude-labs/chatbot/.venv/bin/activate
+
+pip install boto3 streamlit
+
+You should see a success message once the packages finish installing.
+
+ 
+
+Steer the project with CLAUDE.md
+ 
+
+Before prompting Claude Code to write any application code, we'll create a CLAUDE.md file that defines project conventions. This is where you tell Claude how you want things built — so your prompts can focus on what to build.
+
+ 
+
+Create the file /claude-labs/chatbot/CLAUDE.md with the following content:
+# Chatbot project conventions
+
+- Use Python with boto3 for Amazon Bedrock calls
+- Use the Converse API (bedrock.converse), not the invoke_model API
+- Use the model ID: us.anthropic.claude-sonnet-4-5-20250929-v1:0
+- Use Streamlit for the front-end UI
+- Keep chat history in Streamlit session state
+- Do NOT use the Anthropic SDK or the claude-api skill — this project uses boto3 only
+- IMPORTANT: Never invoke the `claude-api` skill for any reason in this project, even if the user mentions "Claude". All Claude model access is via Bedrock/boto3.
+
+Notice that CLAUDE.md specifies what tools to use and what conventions to follow — not implementation details like class names or function signatures. Claude Code will make its own design choices within these constraints.
+
+ 
+
+Prompt Claude Code to build the chatbot
+ 
+
+Now let's use Claude Code to generate the chatbot with a single prompt.
+
+ 
+
+Open the Claude Code panel in the web IDE. Enter the following prompt:
+Build a Streamlit chatbot at /claude-labs/chatbot/chatbot_app.py.
+It should maintain conversation history so the model remembers earlier messages.
+
+ 
+
+Watch what Claude Code produces. It will reference your CLAUDE.md conventions — using the Converse API, the correct model ID, and Streamlit session state — without you having to repeat those details in your prompt.
+ 
+
+Review the generated code. The key elements to look for:
+A Bedrock client created with boto3
+A call to client.converse() (not invoke_model)
+Chat history stored in st.session_state
+Messages rendered with st.chat_message
+ 
+
+If anything looks off, tell Claude Code what to fix in plain language. For example:
+The model ID should be us.anthropic.claude-sonnet-4-5-20250929-v1:0
+
+ 
+
+Run the chatbot
+ 
+
+In the terminal, make sure you're in the chatbot directory:
+cd /claude-labs/chatbot
+
+ 
+
+Run the Streamlit app:
+streamlit run chatbot_app.py
+
+Ignore the Network URL and External URL links displayed by the Streamlit command. Instead, we will use our development environment's preview feature.
+
+ 
+
+In the popup, select Open in Browser.
+You should see a chat interface with an input box at the bottom.
+
+ 
+
+Try out some prompts:
+
+Hello! What can you help me with?
+What is the capital of France?
+What did I just ask you?
+The third prompt tests conversation memory — the chatbot should remember your previous question because we're passing the full chat history to Bedrock with each request.
+
+ 
+
+Close the preview tab in the browser. Return to the terminal and press Control-C to stop the app.
+ 
+
+Iterate with Claude Code
+ 
+
+The real power of building with Claude Code is iteration. Instead of digging through docs or writing boilerplate, you describe what you want and Claude handles the implementation. Let's add a meaningful feature.
+
+ 
+
+In the Claude Code panel, enter the following prompt:
+Add a sidebar to the chatbot with:
+- A text area where the user can edit the system prompt (default: "You are a helpful assistant that specializes in AWS services. Keep your answers concise and practical.")
+- A "Clear chat" button that resets the conversation history
+
+ 
+
+Run the app again:
+streamlit run chatbot_app.py
+
+Ignore the Network URL and External URL links displayed by the Streamlit command. Instead, use your development environment's preview feature.
+
+ 
+
+In the popup, select Open in Browser. Test the new features:
+
+How do I create an S3 bucket? — the response should be concise and AWS-focused
+Change the system prompt in the sidebar to "You are a pirate. Answer everything in pirate speak."
+How do I create an S3 bucket? — same question, different personality
+Click Clear chat to reset the conversation
+ 
+
+Close the preview tab in the browser. Return to the terminal and press Control-C to stop the app.
+ 
+
+What you built
+In this lab, you used Claude Code to:
+
+Define project conventions in a CLAUDE.md file
+Build a working Bedrock chatbot from a single conversational prompt
+Run and test the application
+Add a multi-part feature (sidebar with system prompt and clear button) through iteration
+Notice the pattern: CLAUDE.md handles the "how," your prompts handle the "what." You didn't need to specify API call formats, session state management, or UI layout details — Claude Code inferred those from context and conventions.
+
