@@ -1,0 +1,11 @@
+mkdir -p .kiro/skills/python-code-review
+
+kiro-cli chat
+
+Review my Python code in sample_review.py
+
+Fix the issues you found in sample_review.py
+
+/context show
+
+/python-code-review Check sample_review.py for any issues
