@@ -98,7 +98,264 @@ Search the AWS docs for best practices when configuring Amazon Bedrock guardrail
 
 Notice how Kiro calls the MCP tools automatically — you don't need to know the tool names or parameters. Kiro discovers them from the server.
 
+In this lab, you will create a custom skill for Kiro CLI. Skills are specialized capabilities that extend Kiro with domain-specific instructions — they are defined in SKILL.md files and activate automatically when your request matches the skill's description, or on demand as slash commands. By the end of this lab, you'll have built a code review skill and tested it in action.
+
+How skills work
+Each skill is defined in a SKILL.md file under .kiro/skills/<skill-name>/. The file contains:
+
+A name — a unique identifier
+A description — what the skill does and when to use it. Kiro uses this description to automatically match incoming requests to the right skill.
+Instructions — the detailed guidelines Kiro follows when the skill is active
+Skills can also include a references/ subfolder containing additional documentation that the skill can draw on.
+
+The default agent auto-loads all skills from .kiro/skills/ in your project and ~/.kiro/skills/ globally. Skills activate in two ways:
+
+Automatic activation — Kiro matches your natural language request against skill descriptions and activates the best match.
+Slash command — You can invoke any skill directly by typing /<skill-name> (e.g., /python-code-review).
+You can verify which skills are loaded by running /context show in a chat session.
+
+ 
+
+Create a code review skill
+ 
+
+Let's build a skill that reviews Python code for common issues.
+
+ 
+
+Create the skill directory:
+mkdir -p .kiro/skills/python-code-review
+
+ 
+
+Create the file .kiro/skills/python-code-review/SKILL.md and add the following content:
+---
+name: python-code-review
+description: >
+  Review Python code for correctness, clarity, security issues, and adherence
+  to best practices. Use this skill when the user asks to review, check, audit,
+  or critique Python code.
+---
+
+# Python Code Review Guidelines
+
+When reviewing Python code, check for the following:
+
+## Correctness
+- Logic errors and off-by-one mistakes
+- Unhandled edge cases (empty inputs, None values, division by zero)
+- Incorrect return types
+
+## Security
+- SQL injection vulnerabilities (use parameterized queries)
+- Unsanitized user input
+- Hardcoded secrets or credentials
+- Use of `eval()` or `exec()`
+
+## Style and clarity
+- Missing or inadequate docstrings
+- Missing type hints
+- Functions longer than 30 lines
+- Unclear variable names
+- Dead code or unused imports
+
+## Performance
+- Unnecessary loops that could use list comprehensions
+- Repeated expensive operations that could be cached
+- Loading entire files into memory when streaming would work
+
+## Output format
+- List issues as bullet points grouped by category
+- For each issue, include the line or code snippet and a suggested fix
+- End with a summary: number of issues found and overall assessment
+
+ 
+
+Test the skill with sample code
+ 
+
+Now let's create some intentionally imperfect code and ask Kiro to review it.
+
+ 
+
+Create a file called sample_review.py in your workspace with the following code:
+import os
+import sys
+import json
+
+password = "super_secret_123"
+
+def process_data(data):
+    result = []
+    for i in range(len(data)):
+        if data[i] > 0:
+            result.append(data[i] * 2)
+    return result
+
+def get_user(name):
+    query = "SELECT * FROM users WHERE name = '" + name + "'"
+    return query
+
+def calculate_average(numbers):
+    total = 0
+    for n in numbers:
+        total += n
+    return total / len(numbers)
+
+def load_config(path):
+    f = open(path, 'r')
+    config = json.load(f)
+    return config
+
+ 
+
+Start a Kiro CLI chat session:
+kiro-cli chat
+
+ 
+
+Ask Kiro to review the file using natural language (this triggers automatic activation via description matching):
+Review my Python code in sample_review.py
+
+ 
+
+Review Kiro's response. It should identify issues like:
+
+The hardcoded password
+SQL injection vulnerability in get_user
+Missing docstrings and type hints
+Unused imports (os, sys)
+Division by zero risk in calculate_average
+File handle not being closed in load_config
+Loop in process_data that could be a list comprehension
+ 
+
+Try asking Kiro to fix the issues it found:
+Fix the issues you found in sample_review.py
+
+ 
+
+Kiro will apply the skill's guidelines to produce corrected code with proper error handling, type hints, docstrings, and secure patterns.
+
+ 
+
+Verify skill loading and use slash commands
+ 
+
+You can confirm which skills are loaded and invoke them directly using slash commands.
+
+ 
+
+In your chat session, run /context show to verify the skill is loaded:
+/context show
+
+ 
+
+You should see python-code-review listed among the loaded skills. This confirms Kiro has discovered and loaded your skill from .kiro/skills/.
+
+ 
+
+Now invoke the skill directly as a slash command:
+/python-code-review Check sample_review.py for any issues
+
+ 
+
+Using the slash command explicitly activates the skill regardless of description matching — this is useful when you want to guarantee a specific skill is applied.
+
+
  
 
 Try a prompt that uses the regional availability tool:
 Which AWS regions support Amazon Bedrock?
+
+Lab introduction
+In this lab, you will create steering files that influence how Kiro works with your code. Steering files are Markdown files that provide Kiro with additional context — things like coding standards, project conventions, and build instructions. By the end of this lab, you'll have created steering files and used the AGENTS.md standard.
+
+What are steering files?
+Steering files let you encode team norms and project knowledge so Kiro follows them automatically, without you having to repeat instructions in every prompt.
+
+In Kiro CLI, steering files are simple Markdown files that are always included automatically — there are no inclusion modes to configure. They are organized by scope:
+
+Scope	Location	Behavior
+Workspace	.kiro/steering/*.md	Included in every interaction within this project
+Global	~/.kiro/steering/*.md	Included in every interaction across all projects
+Workspace steering files are great for project-specific conventions, while global steering files let you define personal preferences that follow you everywhere.
+
+Kiro CLI also supports the AGENTS.md standard — place an AGENTS.md file in your workspace root and Kiro will pick it up automatically.
+
+ 
+
+Create a workspace steering file
+ 
+
+Let's start with a steering file that applies to every interaction in this project. This is useful for project-wide conventions.
+
+ 
+
+Create the steering directory if it doesn't already exist:
+mkdir -p /kiro-labs/.kiro/steering
+
+ 
+
+Create a new file at .kiro/steering/coding-standards.md and add the following content:
+# Coding standards
+
+- Use 4-space indentation for all Python files
+- All functions must have docstrings
+- Use type hints for all function parameters and return values
+- Prefer f-strings over `.format()` or `%` formatting
+- Keep functions under 30 lines where possible
+
+ 
+
+Now test it. Start a Kiro CLI chat session with kiro-cli chat and ask:
+Write a Python function that takes a list of numbers and returns the average.
+
+ 
+
+Review the output. The function should follow the conventions from your steering file: 4-space indentation, a docstring, type hints, and f-strings if any string formatting is needed.
+ 
+
+Try asking without type hints to see if Kiro pushes back:
+Write a quick Python function to reverse a string. Skip the type hints.
+
+ 
+
+Kiro may still include type hints or mention the project convention. The steering file influences its defaults.
+
+ 
+
+Use AGENTS.md for steering
+ 
+
+Kiro CLI supports the AGENTS.md standard. This is a single Markdown file placed at the root of your workspace that provides project-level guidance, similar to a workspace steering file but using the community standard format.
+
+ 
+
+Create an AGENTS.md file in your workspace root with the following content:
+# Project Guidelines
+
+## Architecture
+This is a Python workshop project using Streamlit for the frontend and Amazon Bedrock for LLM integration.
+
+## Conventions
+- Use `boto3` for all AWS service interactions
+- Use `streamlit` for UI components — do not introduce other web frameworks
+- Keep LLM prompt templates in separate files under `prompts/`
+- All environment-specific config should come from environment variables, not hardcoded values
+
+## Testing
+- Use `pytest` as the test framework
+- Name test files with the `test_` prefix
+- Use fixtures for shared setup
+- Include both unit tests and integration tests
+
+ 
+
+Start a Kiro CLI chat session with kiro-cli chat and ask:
+How should I structure a new feature that calls Amazon Bedrock to summarize text?
+
+ 
+
+Kiro will follow the guidelines from your AGENTS.md — using boto3 for AWS calls, keeping prompt templates separate, and reading config from environment variables.
+
