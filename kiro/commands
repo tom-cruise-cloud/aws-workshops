@@ -1,3 +1,20 @@
+mkdir -p .kiro/settings
+
+kiro-cli mcp add --name aws-knowledge --scope workspace --url 'https://knowledge-mcp.global.api.aws'
+
+kiro-cli mcp list
+
+# Check server status
+kiro-cli mcp status --name aws-knowledge
+
+kiro-cli chat
+
+Using the AWS documentation tools, look up how to create an S3 bucket with the AWS CLI.
+
+Search the AWS docs for best practices when configuring Amazon Bedrock guardrails.
+
+Which AWS regions support Amazon Bedrock?
+
 mkdir -p .kiro/skills/python-code-review
 
 kiro-cli chat
