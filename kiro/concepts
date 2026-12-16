@@ -359,3 +359,162 @@ How should I structure a new feature that calls Amazon Bedrock to summarize text
 
 Kiro will follow the guidelines from your AGENTS.md — using boto3 for AWS calls, keeping prompt templates separate, and reading config from environment variables.
 
+
+In this lab, you will use Kiro CLI to build a chatbot powered by Amazon Bedrock — from a single natural-language prompt. Instead of writing detailed specifications, you'll provide a brief description of what you want and let Kiro CLI figure out the implementation. By the end of this lab, you'll have a functional Streamlit chatbot built entirely through Kiro CLI.
+
+ 
+
+What we're building
+A Streamlit chatbot that:
+
+Accepts user input in a chat interface
+Sends messages to Amazon Bedrock using the Converse API
+Maintains conversation history across turns
+Displays responses in a familiar chat bubble layout
+ 
+
+Set up the environment
+ 
+
+Create a new directory for the chatbot project:
+mkdir -p /kiro-labs/chatbot
+
+ 
+
+Create a Python 3.13 virtual environment and install the required dependencies:
+python3.13 -m venv /kiro-labs/chatbot/.venv
+
+source /kiro-labs/chatbot/.venv/bin/activate
+
+pip install boto3 streamlit
+
+You should see a success message once the packages finish installing.
+
+ 
+
+Steer the project with a steering file
+ 
+
+Before prompting Kiro CLI to write any application code, we'll create a steering file that defines project conventions. This is where you tell Kiro how you want things built — so your prompts can focus on what to build.
+
+ 
+
+Create the steering directory if it doesn't already exist:
+mkdir -p /kiro-labs/chatbot/.kiro/steering
+
+ 
+
+Create the file /kiro-labs/chatbot/.kiro/steering/chatbot-project.md with the following content:
+# Chatbot project conventions
+
+- Use Python with boto3 for Amazon Bedrock calls
+- Use the Converse API (bedrock.converse), not the invoke_model API
+- Use the model ID: us.anthropic.claude-sonnet-4-5-20250929-v1:0
+- Use Streamlit for the front-end UI
+- Keep chat history in Streamlit session state
+
+Notice that the steering file specifies what tools to use and what conventions to follow — not implementation details like class names or function signatures. Kiro CLI will make its own design choices within these constraints.
+
+ 
+
+Prompt Kiro CLI to build the chatbot
+ 
+
+Now let's use Kiro CLI to generate the chatbot with a single prompt.
+
+ 
+
+Start a Kiro CLI chat session with kiro-cli chat and enter the following prompt:
+Build a Streamlit chatbot at /kiro-labs/chatbot/chatbot_app.py.
+It should maintain conversation history so the model remembers earlier messages.
+
+ 
+
+Watch what Kiro CLI produces. It will reference your steering file conventions — using the Converse API, the correct model ID, and Streamlit session state — without you having to repeat those details in your prompt.
+ 
+
+Review the generated code. The key elements to look for:
+A Bedrock client created with boto3
+A call to client.converse() (not invoke_model)
+Chat history stored in st.session_state
+Messages rendered with st.chat_message
+ 
+
+If anything looks off, tell Kiro CLI what to fix in plain language. For example:
+The model ID should be us.anthropic.claude-sonnet-4-5-20250929-v1:0
+
+ 
+
+Run the chatbot
+ 
+
+In the terminal, make sure you're in the chatbot directory:
+cd /kiro-labs/chatbot
+
+ 
+
+Run the Streamlit app:
+streamlit run chatbot_app.py
+
+Ignore the Network URL and External URL links displayed by the Streamlit command. Instead, we will use our development environment's preview feature.
+
+ 
+
+In the popup, select Open in Browser.
+You should see a chat interface with an input box at the bottom.
+
+ 
+
+Try out some prompts:
+
+Hello! What can you help me with?
+What is the capital of France?
+What did I just ask you?
+The third prompt tests conversation memory — the chatbot should remember your previous question because we're passing the full chat history to Bedrock with each request.
+
+ 
+
+Close the preview tab in the browser. Return to the terminal and press Control-C to stop the app.
+ 
+
+Iterate with Kiro CLI
+ 
+
+The real power of building with Kiro CLI is iteration. Instead of digging through docs or writing boilerplate, you describe what you want and Kiro handles the implementation. Let's add a meaningful feature.
+
+ 
+
+In your Kiro CLI chat session, enter the following prompt:
+Add a sidebar to the chatbot with:
+- A text area where the user can edit the system prompt (default: "You are a helpful assistant that specializes in AWS services. Keep your answers concise and practical.")
+- A "Clear chat" button that resets the conversation history
+
+ 
+
+Run the app again:
+streamlit run chatbot_app.py
+
+Ignore the Network URL and External URL links displayed by the Streamlit command. Instead, use your development environment's preview feature.
+
+ 
+
+In the popup, select Open in Browser. Test the new features:
+
+How do I create an S3 bucket? — the response should be concise and AWS-focused
+Change the system prompt in the sidebar to "You are a pirate. Answer everything in pirate speak."
+How do I create an S3 bucket? — same question, different personality
+Click Clear chat to reset the conversation
+ 
+
+Close the preview tab in the browser. Return to the terminal and press Control-C to stop the app.
+ 
+
+What you built
+In this lab, you used Kiro CLI to:
+
+Define project conventions in a steering file
+Build a working Bedrock chatbot from a single conversational prompt
+Run and test the application
+Add a multi-part feature (sidebar with system prompt and clear button) through iteration
+Notice the pattern: steering handles the "how," your prompts handle the "what." You didn't need to specify API call formats, session state management, or UI layout details — Kiro CLI inferred those from context and conventions.
+
